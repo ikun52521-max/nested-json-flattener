@@ -34,11 +34,22 @@ function cellText(value: unknown): string {
 }
 
 function flattenInto(obj: Record<string, unknown>, prefix: string, row: Row, columns: Set<string>): void {
-  for (const key of Object.keys(obj)) {
-    const name = prefix === '' ? key : prefix + '.' + key;
-    const value = obj[key];
+  // Iterative DFS with an explicit stack, so deeply nested objects cannot
+  // overflow the call stack. Entries are pushed in reverse so leaves are
+  // visited in exactly the same order as plain recursion (which decides
+  // collisions between a literal "a.b" key and a nested a.b).
+  const stack: Array<[string, unknown]> = [];
+  const pushAll = (o: Record<string, unknown>, p: string): void => {
+    const keys = Object.keys(o);
+    for (let i = keys.length - 1; i >= 0; i--) {
+      stack.push([p === '' ? keys[i] : p + '.' + keys[i], o[keys[i]]]);
+    }
+  };
+  pushAll(obj, prefix);
+  while (stack.length > 0) {
+    const [name, value] = stack.pop() as [string, unknown];
     if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
-      flattenInto(value as Record<string, unknown>, name, row, columns);
+      pushAll(value as Record<string, unknown>, name);
     } else {
       columns.add(name);
       row.set(name, cellText(value));
